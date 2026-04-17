@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crystal Verbs — Игра с глаголами</title>
+<style>
+  @import url('https://cdn.jsdelivr.net/npm/fontsource-inter@5.0.0/400.css');
+  @import url('https://cdn.jsdelivr.net/npm/fontsource-inter@5.0.0/600.css');
+  @import url('https://cdn.jsdelivr.net/npm/fontsource-inter@5.0.0/700.css');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-dark: #0a0e1a;
+    --bg-card: #131a2e;
+    --bg-card-hover: #1a2440;
+    --accent: #7c5cfc;
+    --accent-light: #a78bfa;
+    --gold: #fbbf24;
+    --gold-dark: #d97706;
+    --green: #34d399;
+    --green-dark: #059669;
+    --red: #f87171;
+    --red-dark: #dc2626;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --crystal-glow: rgba(124, 92, 252, 0.6);
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg-dark);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .stars {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0;
+  }
+  .stars::before, .stars::after {
+    content: ''; position: absolute; width: 2px; height: 2px;
+    background: white; border-radius: 50%;
+    animation: twinkle 3s infinite alternate;
+  }
+
+  @keyframes twinkle {
+    0% { opacity: 0.2; }
+    100% { opacity: 1; }
+  }
+
+  header {
+    position: relative; z-index: 10;
+    text-align: center;
+    padding: 24px 16px 16px;
+    background: linear-gradient(180deg, rgba(124,92,252,0.15) 0%, transparent 100%);
+  }
+
+  header h1 {
+    font-size: 2rem; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent-light), var(--gold));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 4px;
+  }
+
+  header p { color: var(--text-muted); font-size: 0.95rem; }
+
+  .score-bar {
+    position: relative; z-index: 10;
+    display: flex; justify-content: center; align-items: center;
+    gap: 24px; padding: 12px 16px;
+    background: var(--bg-card);
+    border-bottom: 1px solid rgba(124,92,252,0.2);
+    flex-wrap: wrap;
+  }
+
+  .score-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 1rem; font-weight: 600;
+  }
+
+  .score-item .icon { font-size: 1.3rem; }
+
+  .score-value {
+    background: rgba(124,92,252,0.15);
+    padding: 4px 12px; border-radius: 20px;
+    min-width: 40px; text-align: center;
+  }
+
+  .streak-fire { color: #f97316; }
+
+  .game-area {
+    position: relative; z-index: 10;
+    max-width: 900px; margin: 0 auto;
+    padding: 24px 16px 48px;
+  }
+
+  .crystals-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 20px;
+    justify-items: center;
+  }
+
+  .crystal-wrapper {
+    position: relative; cursor: pointer;
+    transition: transform 0.3s ease;
+    user-select: none;
+  }
+
+  .crystal-wrapper:hover:not(.opened):not(.disabled) {
+    transform: scale(1.08);
+  }
+
+  .crystal-wrapper:active:not(.opened):not(.disabled) {
+    transform: scale(0.95);
+  }
+
+  .crystal-wrapper.disabled {
+    opacity: 0.35; pointer-events: none;
+    filter: grayscale(0.8);
+  }
+
+  .crystal-img {
+    width: 120px; height: 120px;
+    object-fit: contain;
+    filter: drop-shadow(0 0 12px var(--crystal-glow));
+    animation: floatCrystal 3s ease-in-out infinite;
+    transition: filter 0.3s;
+  }
+
+  .crystal-wrapper:nth-child(even) .crystal-img {
+    animation-delay: -1.5s;
+  }
+
+  @keyframes floatCrystal {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  .crystal-wrapper.opened .crystal-img {
+    animation: none;
+    filter: drop-shadow(0 0 20px var(--gold));
+  }
+
+  .crystal-label {
+    text-align: center; font-size: 0.8rem;
+    color: var(--text-muted); margin-top: 4px;
+    font-weight: 600;
+  }
+
+  .crystal-wrapper.opened .crystal-label {
+    color: var(--gold);
+  }
+
+  /* Shake animation for wrong answer */
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
+    20%, 40%, 60%, 80% { transform: translateX(4px); }
+  }
+
+  .crystal-wrapper.shaking {
+    animation: shake 0.5s ease;
+  }
+
+  /* Modal overlay */
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(6px);
+    z-index: 100;
+    display: flex; justify-content: center; align-items: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s ease;
+    padding: 16px;
+  }
+
+  .modal-overlay.active {
+    opacity: 1; pointer-events: auto;
+  }
+
+  .modal {
+    background: var(--bg-card);
+    border: 1px solid rgba(124,92,252,0.3);
+    border-radius: 20px;
+    padding: 28px 24px;
+    max-width: 520px; width: 100%;
+    transform: scale(0.9) translateY(20px);
+    transition: transform 0.3s ease;
+    position: relative;
+    box-shadow: 0 24px 48px rgba(0,0,0,0.5);
+  }
+
+  .modal-overlay.active .modal {
+    transform: scale(1) translateY(0);
+  }
+
+  .modal-type-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(124,92,252,0.2);
+    color: var(--accent-light);
+    padding: 4px 14px; border-radius: 20px;
+    font-size: 0.8rem; font-weight: 600;
+    margin-bottom: 16px;
+  }
+
+  .modal-question {
+    font-size: 1.15rem; font-weight: 600;
+    line-height: 1.5; margin-bottom: 20px;
+    color: var(--text);
+  }
+
+  .modal-question .verb-highlight {
+    color: var(--gold); font-weight: 700;
+  }
+
+  .options-list {
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  .option-btn {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg-dark);
+    border: 2px solid rgba(124,92,252,0.15);
+    border-radius: 14px;
+    padding: 14px 18px;
+    color: var(--text);
+    font-size: 1rem; font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: 'Inter', sans-serif;
+    text-align: left;
+    width: 100%;
+  }
+
+  .option-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: rgba(124,92,252,0.1);
+    transform: translateX(4px);
+  }
+
+  .option-btn .radio-circle {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid var(--text-muted);
+    display: flex; justify-content: center; align-items: center;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+
+  .option-btn .radio-circle::after {
+    content: ''; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--accent);
+    opacity: 0; transition: opacity 0.2s;
+  }
+
+  .option-btn:hover:not(:disabled) .radio-circle {
+    border-color: var(--accent);
+  }
+
+  .option-btn:hover:not(:disabled) .radio-circle::after {
+    opacity: 1;
+  }
+
+  .option-btn.correct {
+    border-color: var(--green) !important;
+    background: rgba(52, 211, 153, 0.12) !important;
+    animation: correctPulse 0.5s ease;
+  }
+
+  .option-btn.correct .radio-circle {
+    border-color: var(--green);
+    background: var(--green);
+  }
+
+  .option-btn.correct .radio-circle::after {
+    opacity: 0;
+    background: white; width: 6px; height: 6px;
+    border-radius: 0;
+    transform: rotate(45deg) scale(0);
+    animation: checkIn 0.3s 0.2s forwards;
+  }
+
+  @keyframes checkIn {
+    to { transform: rotate(45deg) scale(1); opacity: 1; }
+  }
+
+  @keyframes correctPulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+    100% { transform: scale(1); }
+  }
+
+  .option-btn.wrong {
+    border-color: var(--red) !important;
+    background: rgba(248, 113, 113, 0.12) !important;
+    animation: wrongShake 0.4s ease;
+  }
+
+  .option-btn.wrong .radio-circle {
+    border-color: var(--red);
+    background: var(--red);
+  }
+
+  @keyframes wrongShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+
+  .option-btn:disabled {
+    cursor: default; opacity: 0.6;
+  }
+
+  .hint-bar {
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: rgba(251, 191, 36, 0.1);
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    border-radius: 12px;
+    color: var(--gold);
+    font-size: 0.9rem;
+    display: none;
+    align-items: center; gap: 8px;
+  }
+
+  .hint-bar.visible { display: flex; }
+
+  .modal-close-btn {
+    position: absolute; top: 12px; right: 16px;
+    background: none; border: none;
+    color: var(--text-muted); font-size: 1.5rem;
+    cursor: pointer; padding: 4px;
+    line-height: 1;
+  }
+
+  .modal-close-btn:hover { color: var(--text); }
+
+  /* Result card */
+  .result-card {
+    background: linear-gradient(135deg, rgba(124,92,252,0.1), rgba(251,191,36,0.1));
+    border: 1px solid rgba(251,191,36,0.3);
+    border-radius: 16px;
+    padding: 24px;
+    margin-top: 16px;
+    text-align: center;
+    animation: fadeInUp 0.4s ease;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-card .verb-forms {
+    font-size: 1.4rem; font-weight: 700;
+    color: var(--gold);
+    margin-bottom: 4px;
+    letter-spacing: 0.5px;
+  }
+
+  .result-card .transcription {
+    font-size: 0.9rem; color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .result-card .translation {
+    font-size: 1rem; color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  .result-card .example {
+    font-size: 0.9rem; color: var(--accent-light);
+    font-style: italic;
+    padding: 8px 16px;
+    background: rgba(124,92,252,0.08);
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+
+  .result-card .points-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(251,191,36,0.15);
+    color: var(--gold);
+    padding: 6px 16px; border-radius: 20px;
+    font-weight: 700; font-size: 1rem;
+  }
+
+  .result-card .reward-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    margin-top: 8px;
+    color: var(--green); font-size: 0.85rem;
+  }
+
+  /* Win screen */
+  .win-screen {
+    text-align: center;
+    padding: 40px 20px;
+    animation: fadeInUp 0.6s ease;
+  }
+
+  .win-screen .trophy { font-size: 4rem; margin-bottom: 16px; }
+
+  .win-screen h2 {
+    font-size: 1.8rem;
+    background: linear-gradient(135deg, var(--gold), var(--accent-light));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+
+  .win-screen .final-score {
+    font-size: 1.1rem; color: var(--text-muted); margin-bottom: 24px;
+  }
+
+  .restart-btn {
+    background: linear-gradient(135deg, var(--accent), var(--accent-light));
+    color: white; border: none;
+    padding: 14px 36px; border-radius: 14px;
+    font-size: 1.05rem; font-weight: 600;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 4px 16px rgba(124,92,252,0.4);
+  }
+
+  .restart-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(124,92,252,0.5);
+  }
+
+  /* Confetti */
+  .confetti-piece {
+    position: fixed;
+    width: 8px; height: 8px;
+    z-index: 200;
+    pointer-events: none;
+    border-radius: 2px;
+  }
+
+  @keyframes confettiFall {
+    0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+  }
+
+  /* Responsive */
+  @media (max-width: 500px) {
+    .crystals-grid {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .crystal-img { width: 80px; height: 80px; }
+    header h1 { font-size: 1.5rem; }
+    .modal { padding: 20px 16px; }
+    .modal-question { font-size: 1rem; }
+  }
+
+  /* Opening animation */
+  @keyframes crystalOpen {
+    0% { transform: scale(1); filter: drop-shadow(0 0 12px var(--crystal-glow)); }
+    30% { transform: scale(1.15); filter: drop-shadow(0 0 30px var(--gold)); }
+    60% { transform: scale(1.05); }
+    100% { transform: scale(1); filter: drop-shadow(0 0 20px var(--gold)); }
+  }
+
+  .crystal-wrapper.open-anim .crystal-img {
+    animation: crystalOpen 0.8s ease;
+  }
+
+  /* Disabled crystal (darkened) */
+  .crystal-wrapper.disabled .crystal-img {
+    animation: none;
+    filter: grayscale(1) brightness(0.4);
+  }
+
+  /* Progress bar */
+  .progress-bar {
+    position: relative; z-index: 10;
+    max-width: 900px; margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  .progress-track {
+    width: 100%; height: 6px;
+    background: rgba(124,92,252,0.15);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    border-radius: 3px;
+    transition: width 0.5s ease;
+  }
+
+  .progress-text {
+    text-align: right;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* Particle burst on correct answer */
+  .particle-burst {
+    position: fixed;
+    pointer-events: none;
+    z-index: 150;
+  }
+
+  .particle {
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    animation: particleBurst 0.8s ease-out forwards;
+  }
+
+  @keyframes particleBurst {
+    0% { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+  }
+
+  .dark-overlay {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.3);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  .dark-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .retry-notice {
+    text-align: center;
+    margin-top: 12px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    animation: fadeInUp 0.3s ease;
+  }
+
+  .retry-notice span {
+    color: var(--green);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+
+<div class="stars"></div>
+
+<header>
+  <h1>💎 Crystal Verbs</h1>
+  <p>Открывай кристаллы — изучай неправильные глаголы</p>
+</header>
+
+<div class="score-bar">
+  <div class="score-item">
+    <span class="icon">⭐</span>
+    <span>Очки:</span>
+    <span class="score-value" id="scoreDisplay">0</span>
+  </div>
+  <div class="score-item">
+    <span class="icon streak-fire">🔥</span>
+    <span>Серия:</span>
+    <span class="score-value" id="streakDisplay">0</span>
+  </div>
+  <div class="score-item">
+    <span class="icon">💎</span>
+    <span>Открыто:</span>
+    <span class="score-value" id="openedDisplay">0/12</span>
+  </div>
+</div>
+
+<div class="progress-bar">
+  <div class="progress-track">
+    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+  </div>
+  <div class="progress-text" id="progressText">0 из 12 кристаллов открыто</div>
+</div>
+
+<div class="game-area">
+  <div class="crystals-grid" id="crystalsGrid"></div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal">
+    <button class="modal-close-btn" id="modalCloseBtn">&times;</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<div class="dark-overlay" id="darkOverlay"></div>
+
+<script>
+const VERBS = [
+  {
+    infinitive: 'go',
+    past: 'went',
+    pastParticiple: 'gone',
+    ipaInf: 'ɡoʊ',
+    ipaPast: 'wɛnt',
+    ipaPP: 'ɡɒn',
+    translation: 'идти, ехать',
+    example: 'I went to school yesterday.',
+    exampleRu: 'Я ходил в школу вчера.'
+  },
+  {
+    infinitive: 'write',
+    past: 'wrote',
+    pastParticiple: 'written',
+    ipaInf: 'raɪt',
+    ipaPast: 'roʊt',
+    ipaPP: 'ˈrɪt.ən',
+    translation: 'писать',
+    example: 'She wrote a letter last week.',
+    exampleRu: 'Она написала письмо на прошлой неделе.'
+  },
+  {
+    infinitive: 'sing',
+    past: 'sang',
+    pastParticiple: 'sung',
+    ipaInf: 'sɪŋ',
+    ipaPast: 'sæŋ',
+    ipaPP: 'sʌŋ',
+    translation: 'петь',
+    example: 'He sang a beautiful song at the party.',
+    exampleRu: 'Он спел красивую песню на вечеринке.'
+  },
+  {
+    infinitive: 'swim',
+    past: 'swam',
+    pastParticiple: 'swum',
+    ipaInf: 'swɪm',
+    ipaPast: 'swæm',
+    ipaPP: 'swʌm',
+    translation: 'плавать',
+    example: 'We swam in the lake all day.',
+    exampleRu: 'Мы плавали в озере весь день.'
+  },
+  {
+    infinitive: 'break',
+    past: 'broke',
+    pastParticiple: 'broken',
+    ipaInf: 'breɪk',
+    ipaPast: 'broʊk',
+    ipaPP: 'broʊ.kən',
+    translation: 'ломать, разбивать',
+    example: 'He broke the window by accident.',
+    exampleRu: 'Он случайно разбил окно.'
+  },
+  {
+    infinitive: 'speak',
+    past: 'spoke',
+    pastParticiple: 'spoken',
+    ipaInf: 'spiːk',
+    ipaPast: 'spoʊk',
+    ipaPP: 'ˈspoʊ.kən',
+    translation: 'говорить',
+    example: 'She spoke English very well.',
+    exampleRu: 'Она очень хорошо говорила по-английски.'
+  },
+  {
+    infinitive: 'eat',
+    past: 'ate',
+    pastParticiple: 'eaten',
+    ipaInf: 'iːt',
+    ipaPast: 'eɪt',
+    ipaPP: 'ˈiː.tən',
+    translation: 'есть, кушать',
+    example: 'They ate dinner at seven o\'clock.',
+    exampleRu: 'Они поужинали в семь часов.'
+  },
+  {
+    infinitive: 'fly',
+    past: 'flew',
+    pastParticiple: 'flown',
+    ipaInf: 'flaɪ',
+    ipaPast: 'fluː',
+    ipaPP: 'floʊn',
+    translation: 'летать',
+    example: 'The bird flew away quickly.',
+    exampleRu: 'Птица быстро улетела.'
+  },
+  {
+    infinitive: 'drink',
+    past: 'drank',
+    pastParticiple: 'drunk',
+    ipaInf: 'drɪŋk',
+    ipaPast: 'dræŋk',
+    ipaPP: 'drʌŋk',
+    translation: 'пить',
+    example: 'I drank a cup of coffee this morning.',
+    exampleRu: 'Я выпил чашку кофе сегодня утром.'
+  },
+  {
+    infinitive: 'give',
+    past: 'gave',
+    pastParticiple: 'given',
+    ipaInf: 'ɡɪv',
+    ipaPast: 'ɡeɪv',
+    ipaPP: 'ˈɡɪv.ən',
+    translation: 'давать',
+    example: 'She gave me a present on my birthday.',
+    exampleRu: 'Она подарила мне подарок на день рождения.'
+  },
+  {
+    infinitive: 'take',
+    past: 'took',
+    pastParticiple: 'taken',
+    ipaInf: 'teɪk',
+    ipaPast: 'tʊk',
+    ipaPP: 'ˈteɪ.kən',
+    translation: 'брать, принимать',
+    example: 'He took the bus to work.',
+    exampleRu: 'Он поехал на работу на автобусе.'
+  },
+  {
+    infinitive: 'bring',
+    past: 'brought',
+    pastParticiple: 'brought',
+    ipaInf: 'brɪŋ',
+    ipaPast: 'brɔːt',
+    ipaPP: 'brɔːt',
+    translation: 'приносить',
+    example: 'She brought flowers to the teacher.',
+    exampleRu: 'Она принесла цветы учителю.'
+  }
+];
+
+const CLOSED_CRYSTAL_URL = 'https://image.qwenlm.ai/public_source/65a1a0c6-f3c6-4a37-92d5-d4260546738a/1215d28f2-9991-460e-91cf-da6ea234d162.png';
+const OPENED_CRYSTAL_URL = 'https://image.qwenlm.ai/public_source/65a1a0c6-f3c6-4a37-92d5-d4260546738a/101069cd9-defc-429b-b040-23e16a659fe2.png';
+
+let score = 0;
+let streak = 0;
+let bestStreak = 0;
+let openedCount = 0;
+let currentCrystalIdx = null;
+let currentVerb = null;
+let currentQuestionType = null;
+let currentCorrectAnswer = null;
+let isAnswered = false;
+let wrongAttemptOnCrystal = null;
+
+const crystalsGrid = document.getElementById('crystalsGrid');
+const modalOverlay = document.getElementById('modalOverlay');
+const modal = document.getElementById('modal');
+const modalContent = document.getElementById('modalContent');
+const modalCloseBtn = document.getElementById('modalCloseBtn');
+const darkOverlay = document.getElementById('darkOverlay');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const streakDisplay = document.getElementById('streakDisplay');
+const openedDisplay = document.getElementById('openedDisplay');
+const progressFill = document.getElementById('progressFill');
+const progressText = document.getElementById('progressText');
+
+// Generate stars background
+function generateStars() {
+  const starsEl = document.querySelector('.stars');
+  for (let i = 0; i < 60; i++) {
+    const star = document.createElement('div');
+    star.style.position = 'absolute';
+    star.style.width = (Math.random() * 2 + 1) + 'px';
+    star.style.height = star.style.width;
+    star.style.left = Math.random() * 100 + '%';
+    star.style.top = Math.random() * 100 + '%';
+    star.style.background = 'white';
+    star.style.borderRadius = '50%';
+    star.style.opacity = Math.random() * 0.5 + 0.1;
+    star.style.animation = `twinkle ${Math.random() * 3 + 2}s infinite alternate`;
+    star.style.animationDelay = Math.random() * 3 + 's';
+    starsEl.appendChild(star);
+  }
+}
+generateStars();
+
+// Build crystals
+function buildCrystals() {
+  crystalsGrid.innerHTML = '';
+  VERBS.forEach((verb, idx) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'crystal-wrapper';
+    wrapper.dataset.index = idx;
+    wrapper.innerHTML = `
+      <img src="${CLOSED_CRYSTAL_URL}" alt="Crystal ${idx + 1}" class="crystal-img" />
+      <div class="crystal-label">Кристалл ${idx + 1}</div>
+    `;
+    wrapper.addEventListener('click', () => handleCrystalClick(idx));
+    crystalsGrid.appendChild(wrapper);
+  });
+}
+buildCrystals();
+
+function handleCrystalClick(idx) {
+  const wrapper = crystalsGrid.children[idx];
+  if (wrapper.classList.contains('opened') || wrapper.classList.contains('disabled')) return;
+
+  currentCrystalIdx = idx;
+  currentVerb = VERBS[idx];
+
+  // Pick random question type
+  const types = ['A', 'B', 'C'];
+  currentQuestionType = types[Math.floor(Math.random() * types.length)];
+
+  isAnswered = false;
+  showModal();
+}
+
+function showModal() {
+  let questionHTML = '';
+  const verb = currentVerb;
+
+  if (currentQuestionType === 'A') {
+    // Variant A: Give 2nd and 3rd form
+    const correct = `${verb.infinitive} – ${verb.past} – ${verb.pastParticiple}`;
+    currentCorrectAnswer = correct;
+
+    // Generate wrong options
+    const wrongOptions = generateWrongOptionsA(verb);
+
+    let options = [
+      { text: correct, correct: true },
+      ...wrongOptions.map(o => ({ text: o, correct: false }))
+    ];
+    shuffleArray(options);
+
+    questionHTML = `
+      <div class="modal-type-badge">📦 Вариант А — По переводу</div>
+      <div class="modal-question">
+        Дай 2-ю и 3-ю форму глагола:<br>
+        <span class="verb-highlight">${verb.infinitive.toUpperCase()}</span> 
+        (${verb.translation})
+      </div>
+      <div class="options-list" id="optionsList">
+        ${options.map((opt, i) => `
+          <button class="option-btn" data-correct="${opt.correct}" onclick="handleAnswer(this)">
+            <span class="radio-circle"></span>
+            <span>${opt.text}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="hint-bar" id="hintBar"></div>
+    `;
+  } else if (currentQuestionType === 'B') {
+    // Variant B: Which verb has these forms?
+    const correct = verb.translation;
+    currentCorrectAnswer = correct;
+
+    // Pick other verbs for wrong options
+    const otherVerbs = VERBS.filter((_, i) => i !== currentCrystalIdx);
+    const shuffled = shuffleArray([...otherVerbs]);
+    const wrongTranslations = shuffled.slice(0, 2).map(v => v.translation);
+
+    let options = [
+      { text: correct, correct: true },
+      { text: wrongTranslations[0], correct: false },
+      { text: wrongTranslations[1], correct: false }
+    ];
+    shuffleArray(options);
+
+    questionHTML = `
+      <div class="modal-type-badge">📦 Вариант Б — По форме</div>
+      <div class="modal-question">
+        Какой глагол имеет формы:<br>
+        <span class="verb-highlight">${verb.infinitive} – ${verb.past} – ${verb.pastParticiple}</span>?
+      </div>
+      <div class="options-list" id="optionsList">
+        ${options.map((opt, i) => `
+          <button class="option-btn" data-correct="${opt.correct}" onclick="handleAnswer(this)">
+            <span class="radio-circle"></span>
+            <span>${opt.text}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="hint-bar" id="hintBar"></div>
+    `;
+  } else {
+    // Variant C: Context fill-in
+    const correct = verb.past;
+    currentCorrectAnswer = correct;
+
+    // Wrong forms
+    const wrongForms = [verb.infinitive, verb.pastParticiple];
+    if (verb.past !== verb.pastParticiple && !wrongForms.includes(verb.pastParticiple)) {
+      // already added
+    }
+
+    let options = [
+      { text: verb.infinitive, correct: false },
+      { text: verb.past, correct: true },
+      { text: verb.pastParticiple, correct: false }
+    ];
+    shuffleArray(options);
+
+    const sentence = `Yesterday I ___ (${verb.infinitive}) a letter.`;
+    const sentenceTranslated = `Вчера я ___ (написать) письмо.`;
+
+    questionHTML = `
+      <div class="modal-type-badge">📦 Вариант В — Контекст</div>
+      <div class="modal-question">
+        Выбери правильную форму:<br>
+        <span class="verb-highlight">${sentence}</span><br>
+        <small style="color:var(--text-muted)">${sentenceTranslated}</small>
+      </div>
+      <div class="options-list" id="optionsList">
+        ${options.map((opt, i) => `
+          <button class="option-btn" data-correct="${opt.correct}" onclick="handleAnswer(this)">
+            <span class="radio-circle"></span>
+            <span>${opt.text}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="hint-bar" id="hintBar"></div>
+    `;
+  }
+
+  modalContent.innerHTML = questionHTML;
+  modalOverlay.classList.add('active');
+  darkOverlay.classList.add('active');
+}
+
+function handleAnswer(btn) {
+  if (isAnswered) return;
+
+  const isCorrect = btn.dataset.correct === 'true';
+  const allBtns = document.querySelectorAll('.option-btn');
+
+  if (isCorrect) {
+    isAnswered = true;
+    btn.classList.add('correct');
+    allBtns.forEach(b => b.disabled = true);
+
+    // Calculate points
+    const streakBonus = Math.min(streak * 2, 10);
+    const points = 10 + streakBonus;
+    score += points;
+    streak++;
+    if (streak > bestStreak) bestStreak = streak;
+
+    // Disable the crystal
+    wrongAttemptOnCrystal = null;
+    const wrapper = crystalsGrid.children[currentCrystalIdx];
+    wrapper.classList.add('open-anim');
+
+    // Spawn particles
+    spawnParticles(wrapper);
+
+    setTimeout(() => {
+      wrapper.classList.remove('open-anim');
+      wrapper.classList.add('opened');
+      wrapper.querySelector('.crystal-img').src = OPENED_CRYSTAL_URL;
+      wrapper.querySelector('.crystal-label').textContent = `✨ ${currentVerb.infinitive}`;
+    }, 800);
+
+    // Show result card
+    setTimeout(() => {
+      showResultCard(points);
+    }, 600);
+
+    updateScoreBar();
+
+  } else {
+    btn.classList.add('wrong');
+    btn.disabled = true;
+    streak = 0;
+
+    // Shake the crystal
+    const wrapper = crystalsGrid.children[currentCrystalIdx];
+    wrapper.classList.add('shaking');
+    setTimeout(() => wrapper.classList.remove('shaking'), 500);
+
+    // Show hint
+    const hintBar = document.getElementById('hintBar');
+    hintBar.innerHTML = `💡 Помни: <strong>${currentVerb.infinitive} – ${currentVerb.past} – ${currentVerb.pastParticiple}</strong>`;
+    hintBar.classList.add('visible');
+
+    // Disable this crystal for one turn (mark it wrong)
+    if (wrongAttemptOnCrystal !== currentCrystalIdx) {
+      wrongAttemptOnCrystal = currentCrystalIdx;
+      wrapper.classList.add('disabled');
+
+      // Show retry notice
+      const retryNotice = document.createElement('div');
+      retryNotice.className = 'retry-notice';
+      retryNotice.innerHTML = '🔒 Кристалл затемнён. Попробуй снова через ход.';
+      modalContent.appendChild(retryNotice);
+
+      // Re-enable after a brief delay (simulating "next turn")
+      setTimeout(() => {
+        wrapper.classList.remove('disabled');
+        if (retryNotice.parentNode) retryNotice.remove();
+        wrongAttemptOnCrystal = null;
+        // Re-enable other wrong buttons
+        allBtns.forEach(b => {
+          if (b !== btn) b.disabled = false;
+        });
+        btn.classList.remove('wrong');
+        isAnswered = false;
+        hintBar.classList.remove('visible');
+      }, 2000);
+    }
+
+    updateScoreBar();
+  }
+}
+
+function showResultCard(points) {
+  const verb = currentVerb;
+  const resultHTML = `
+    <div class="result-card">
+      <div style="font-size:1.5rem;margin-bottom:8px"></div>
+      <div class="verb-forms">${verb.infinitive} – ${verb.past} – ${verb.pastParticiple}</div>
+      <div class="transcription">[${verb.ipaInf}] – [${verb.ipaPast}] – [${verb.ipaPP}]</div>
+      <div class="translation">✍️ ${verb.translation}</div>
+      <div class="example">
+        <div>📝 ${verb.example}</div>
+        <div style="font-size:0.85rem;opacity:0.7;margin-top:4px">${verb.exampleRu}</div>
+      </div>
+      <div class="points-badge">⭐ +${points} очков</div>
+      ${streak >= 3 ? '<div class="reward-badge"> Серия ×' + streak + '! Бонус +' + Math.min(streak * 2, 10) + '</div>' : ''}
+    </div>
+  `;
+  modalContent.innerHTML = resultHTML;
+
+  // Check if all crystals opened
+  openedCount++;
+  updateScoreBar();
+
+  if (openedCount >= VERBS.length) {
+    setTimeout(() => {
+      showWinScreen();
+    }, 1500);
+  }
+}
+
+function showWinScreen() {
+  const starsEarned = score >= 200 ? '🌟🌟' : score >= 100 ? '🌟🌟' : '🌟';
+  modalContent.innerHTML = `
+    <div class="win-screen">
+      <div class="trophy">🏆</div>
+      <h2>Все кристаллы открыты!</h2>
+      <div class="final-score">
+        Финальный счёт: <strong>${score}</strong> очков<br>
+        Лучшая серия: <strong>${bestStreak}</strong> 🔥<br>
+        Награда: ${starsEarned}
+      </div>
+      <button class="restart-btn" onclick="restartGame()">🔄 Играть снова</button>
+    </div>
+  `;
+  launchConfetti();
+}
+
+function restartGame() {
+  score = 0;
+  streak = 0;
+  bestStreak = 0;
+  openedCount = 0;
+  currentCrystalIdx = null;
+  wrongAttemptOnCrystal = null;
+  isAnswered = false;
+
+  modalOverlay.classList.remove('active');
+  darkOverlay.classList.remove('active');
+  buildCrystals();
+  updateScoreBar();
+}
+
+function updateScoreBar() {
+  scoreDisplay.textContent = score;
+  streakDisplay.textContent = streak;
+  openedDisplay.textContent = `${openedCount}/${VERBS.length}`;
+  progressFill.style.width = `${(openedCount / VERBS.length) * 100}%`;
+  progressText.textContent = `${openedCount} из ${VERBS.length} кристаллов открыто`;
+}
+
+function generateWrongOptionsA(verb) {
+  const wrongs = [];
+  // Wrong option 1: repeat infinitive
+  wrongs.push(`${verb.infinitive} – ${verb.infinitive} – ${verb.infinitive}`);
+  // Wrong option 2: add -ed
+  wrongs.push(`${verb.infinitive} – ${verb.infinitive}ed – ${verb.infinitive}ed`);
+  return wrongs;
+}
+
+function shuffleArray(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function spawnParticles(wrapper) {
+  const rect = wrapper.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const container = document.createElement('div');
+  container.className = 'particle-burst';
+  container.style.left = cx + 'px';
+  container.style.top = cy + 'px';
+  document.body.appendChild(container);
+
+  const colors = ['#7c5cfc', '#a78bfa', '#fbbf24', '#34d399', '#f87171', '#60a5fa'];
+  for (let i = 0; i < 16; i++) {
+    const particle = document.createElement('div');
+    particle.className = 'particle';
+    const angle = (Math.PI * 2 * i) / 16;
+    const dist = 40 + Math.random() * 40;
+    particle.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+    particle.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+    particle.style.background = colors[Math.floor(Math.random() * colors.length)];
+    particle.style.width = (4 + Math.random() * 4) + 'px';
+    particle.style.height = particle.style.width;
+    container.appendChild(particle);
+  }
+
+  setTimeout(() => container.remove(), 1000);
+}
+
+function launchConfetti() {
+  const colors = ['#7c5cfc', '#fbbf24', '#34d399', '#f87171', '#60a5fa', '#fb923c', '#a78bfa'];
+  for (let i = 0; i < 80; i++) {
+    const confetti = document.createElement('div');
+    confetti.className = 'confetti-piece';
+    confetti.style.left = Math.random() * 100 + 'vw';
+    confetti.style.background = colors[Math.floor(Math.random() * colors.length)];
+    confetti.style.width = (6 + Math.random() * 6) + 'px';
+    confetti.style.height = (6 + Math.random() * 6) + 'px';
+    confetti.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    confetti.style.animation = `confettiFall ${2 + Math.random() * 2}s linear forwards`;
+    confetti.style.animationDelay = Math.random() * 1.5 + 's';
+    document.body.appendChild(confetti);
+    setTimeout(() => confetti.remove(), 5000);
+  }
+}
+
+// Close modal on overlay click
+modalOverlay.addEventListener('click', (e) => {
+  if (e.target === modalOverlay && !isAnswered) {
+    modalOverlay.classList.remove('active');
+    darkOverlay.classList.remove('active');
+  }
+});
+
+modalCloseBtn.addEventListener('click', () => {
+  if (!isAnswered) {
+    modalOverlay.classList.remove('active');
+    darkOverlay.classList.remove('active');
+  }
+});
+</script>
+</body>
+</html>
+
